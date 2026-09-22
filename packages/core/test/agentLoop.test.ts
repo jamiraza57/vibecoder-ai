@@ -104,6 +104,36 @@ test("agent loop fails cleanly when maxSteps is exhausted", async () => {
   assert.equal(run.steps.length, 5);
 });
 
+test("agent loop continues a conversation via initialMessages and returns updated finalMessages", async () => {
+  const root = tmpWorkspace();
+
+  const firstTurnProvider = new ScriptedProvider([
+    { content: [{ type: "text", text: "Got it, waiting for your next instruction." }], stopReason: "end_turn" },
+  ]);
+  const loop1 = new AgentLoop(firstTurnProvider, buildDefaultRegistry(), root, "scripted-model");
+  const run1 = await loop1.run("Remember that my favorite color is blue.", { maxSteps: 5, maxRepeatedIdenticalCalls: 3 }, { confirm: async () => true });
+
+  assert.equal(run1.state, "COMPLETED");
+  // finalMessages should contain the user turn + the assistant's reply.
+  assert.equal(run1.finalMessages.length, 2);
+  assert.equal(run1.finalMessages[0].role, "user");
+
+  const secondTurnProvider = new ScriptedProvider([
+    { content: [{ type: "text", text: "Your favorite color is blue." }], stopReason: "end_turn" },
+  ]);
+  const loop2 = new AgentLoop(secondTurnProvider, buildDefaultRegistry(), root, "scripted-model");
+  const run2 = await loop2.run(
+    "What's my favorite color?",
+    { maxSteps: 5, maxRepeatedIdenticalCalls: 3, initialMessages: run1.finalMessages },
+    { confirm: async () => true }
+  );
+
+  assert.equal(run2.state, "COMPLETED");
+  // Should carry forward turn 1's two messages, plus this turn's user message and assistant reply.
+  assert.equal(run2.finalMessages.length, 4);
+  assert.equal(run2.finalText, "Your favorite color is blue.");
+});
+
 test("agent loop surfaces a DESTRUCTIVE tool's declined confirmation as a failed (not thrown) tool result", async () => {
   const root = tmpWorkspace();
   await fs.writeFile(path.join(root, "important.txt"), "keep me");

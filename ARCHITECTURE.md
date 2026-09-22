@@ -47,8 +47,8 @@ project. This repo is the foundation phases only:
 
 | Phase (from spec) | Status |
 |---|---|
-| 1. Foundation / project setup | **Done** — this repo |
-| 2. Editor (file explorer, tabs, terminal UI) | Not started — no desktop UI exists |
+| 1. Foundation / project setup | **Done** — this repo (now an npm-workspaces monorepo: packages/core + packages/web) |
+| 2. Editor (file explorer, tabs, terminal UI) | **Partial** — a chat-based web UI exists (packages/web) with live tool-activity streaming and an approval flow, but there is no file explorer, code editor, tabs, or embedded terminal view; it's a chat surface, not an IDE workbench |
 | 3. Agent (model abstraction, loop, tool registry, fs/terminal tools) | **Done** |
 | 4. Context (repository scanner, indexing, project memory) | **Done** — scanner + stack/command detection + git state; no persisted "project memory" across runs yet, and no context compaction (see below) |
 | 5. Git integration, checkpoints, revert | **Done** — status/diff/log/branch/checkout/commit tools + a git-backed checkpoint/revert system |
@@ -170,6 +170,61 @@ project. This repo is the foundation phases only:
   There's also no build/diagnostics parser (e.g. turning tsc/eslint output
   into structured file:line:message diagnostics) — output is surfaced as
   text, not parsed into a diagnostics list.
+
+### What the web chat UI (packages/web) actually is
+
+- A real Next.js 14 App Router app: a chat page (app/page.tsx) that POSTs to
+  app/api/chat/route.ts, which runs the exact same AgentLoop /
+  buildDefaultRegistry / AnthropicProvider from packages/core — no separate
+  reimplementation, no mocked responses.
+- Multi-turn conversation: AgentLoop.run now accepts initialMessages and
+  returns finalMessages; the web app keeps a process-local in-memory
+  session (lib/sessionStore.ts) keyed by a browser-generated session id, so
+  each new chat message continues the same conversation instead of
+  starting the agent fresh every time. This is a real behavior change to
+  AgentLoop itself (also used by, and tested via, the CLI path) — not
+  something bolted on only in the web layer.
+- Streaming: /api/chat returns a newline-delimited-JSON stream (not SSE,
+  not polling) built on a plain ReadableStream; the browser reads it with
+  response.body.getReader() and renders tool calls/results as they happen,
+  matching the CLI's activity-log feel in the browser.
+- Approval flow for destructive actions: since a web request can't block on
+  a terminal prompt the way the CLI's confirmOnTerminal does, ctx.confirm
+  in the web path resolves a Promise registered in lib/confirmRegistry.ts;
+  the server emits a confirm_request event over the same open stream, the
+  browser shows Approve/Deny buttons, and posting to /api/confirm resolves
+  that pending promise — which un-blocks the already-running
+  AgentLoop.run call. This is a real async bridge, not a fake
+  "always approve" shortcut.
+- Security posture — read this before running it anywhere but your own
+  machine: this app has no authentication, no per-user isolation, and the
+  workspace path is whatever the browser sends. Anyone who can reach the
+  page can point the agent at any directory the server process can access
+  and have it run shell commands there. It is built and intended as a
+  local development tool (npm run dev, visited from localhost) — do not
+  deploy it to a public URL without adding real authentication and
+  narrowing what workspace paths are permitted. The UI shows a standing
+  warning banner for this reason; that banner is a reminder, not a
+  security control.
+- What's not done: no persistence across server restarts (session store is
+  an in-memory Map, documented as such in lib/sessionStore.ts), no
+  multi-instance/serverless support (same reason), no way to browse/pick a
+  workspace directory from the UI (you type an absolute path), no file
+  viewer/diff viewer in the UI (tool results are just text in the activity
+  log), and route-handler-level tests aren't set up — only the two
+  framework-agnostic modules (confirmRegistry, sessionStore) have real
+  unit tests (10 of them); /api/chat and /api/confirm are verified by
+  manual smoke testing (see below), not automated tests.
+- Manual verification performed: built the app for real (next build, types
+  pass in strict mode across the client/server/shared boundary), started
+  the built server, and hit /api/chat with curl — it made an actual HTTPS
+  call to Anthropic's API (confirmed by getting a real 401 invalid x-api-key
+  back from a dummy key) and correctly streamed that failure back as a
+  run_complete/FAILED NDJSON event; also verified /api/chat's 400 on
+  missing fields and /api/confirm's 400/404 paths. Not verified: an actual
+  successful agent run end-to-end with a real API key, since none is
+  available in the environment this was built in — do that first before
+  relying on it.
 
 ### Known limitations to flag honestly
 

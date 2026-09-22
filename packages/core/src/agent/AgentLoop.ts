@@ -3,7 +3,7 @@ import { ToolRegistry, ToolContext, Permission } from "../tools";
 import { AgentEvent, AgentLoopOptions, AgentRun, AgentStep, ToolCallRecord } from "./types";
 
 const SYSTEM_PROMPT = `You are VibeCoder AI, an autonomous coding agent operating inside a real workspace on disk.
-You have tools to read/write/edit/delete files, list directories, search text, and run terminal commands.
+You have tools to read/write/edit/delete files, list directories, search text, run terminal commands, and git tools.
 
 Rules:
 - Inspect before you modify: read relevant files before editing them.
@@ -11,6 +11,7 @@ Rules:
 - After making changes, verify them (e.g. run relevant tests/build/lint commands) when a tool for that exists.
 - If a command fails, read the error, fix the root cause, and try again — don't repeat the same failing action unchanged.
 - Never claim something succeeded (tests passed, build succeeded, file created) unless a tool result actually confirmed it.
+- This may be a multi-turn conversation — earlier turns and their tool results are in the message history above.
 - When the task is complete, respond with plain text summarizing what changed and how it was verified, and do not call any more tools.`;
 
 function toolCallKey(name: string, input: Record<string, unknown>): string {
@@ -32,6 +33,8 @@ export class AgentLoop {
   ): Promise<AgentRun> {
     const emit = (e: AgentEvent) => options.onEvent?.(e);
 
+    const messages: ModelMessage[] = [...(options.initialMessages ?? []), { role: "user", content: task }];
+
     const run: AgentRun = {
       task,
       workspaceRoot: this.workspaceRoot,
@@ -39,6 +42,7 @@ export class AgentLoop {
       steps: [],
       state: "EXECUTING",
       startedAt: new Date().toISOString(),
+      finalMessages: messages,
     };
 
     const ctx: ToolContext = {
@@ -47,7 +51,6 @@ export class AgentLoop {
       autoApprove: toolCtxOverrides.autoApprove ?? new Set<Permission>(),
     };
 
-    const messages: ModelMessage[] = [{ role: "user", content: task }];
     let lastCallKey: string | null = null;
     let repeatCount = 0;
 
@@ -65,6 +68,7 @@ export class AgentLoop {
         run.state = "FAILED";
         run.failureReason = `Model call failed: ${(err as Error).message}`;
         run.endedAt = new Date().toISOString();
+        run.finalMessages = messages;
         return run;
       }
 
@@ -85,6 +89,7 @@ export class AgentLoop {
         run.state = "COMPLETED";
         run.finalText = step.text;
         run.endedAt = new Date().toISOString();
+        run.finalMessages = messages;
         emit({ type: "done", finalText: step.text });
         return run;
       }
@@ -102,6 +107,7 @@ export class AgentLoop {
           emit({ type: "loop_protection", reason: run.failureReason });
           run.endedAt = new Date().toISOString();
           run.steps.push(step);
+          run.finalMessages = messages;
           return run;
         }
 
@@ -165,6 +171,7 @@ export class AgentLoop {
     run.state = "FAILED";
     run.failureReason = `Reached the maximum of ${options.maxSteps} steps without completing.`;
     run.endedAt = new Date().toISOString();
+    run.finalMessages = messages;
     return run;
   }
 }

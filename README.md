@@ -1,158 +1,189 @@
-# VibeCoder AI — Agent Core
+# VibeCoder AI
 
-An autonomous coding agent core: a real, working model-provider abstraction, a
-permissioned tool system (filesystem + terminal), and an agent loop that plans,
-calls tools, observes results, and iterates against a real project directory.
+An autonomous coding agent: a real model-provider abstraction, a permissioned
+tool system (filesystem + terminal + git), an agent loop that plans, calls
+tools, observes results, and iterates against a real project directory — plus
+a chat-based web UI and a CLI on top of the same core.
 
-This is **Phase 1–3 of a larger product spec** (see `ARCHITECTURE.md` for the
-full roadmap and what's *not* built yet — there is no Electron IDE, no image
-generation, no browser automation, no multi-agent orchestration in this repo).
-What's here is real and tested, not a mock.
+This is an npm-workspaces monorepo:
+
+```
+packages/
+  core/   The agent engine + CLI (`vibecoder`). Framework-agnostic, publishable on its own.
+  web/    A Next.js chat UI that talks to the same engine, with live tool-activity
+          streaming and an approve/deny flow for destructive actions.
+```
+
+This is **Phases 1, 3–6 (+ a chat UI) of a larger product spec** (see
+`ARCHITECTURE.md` for the full roadmap and what's *not* built yet — there is
+no desktop IDE shell, no image generation, no browser automation, no
+multi-agent orchestration). What's here is real and tested, not a mock.
 
 ## What actually works right now
 
-- `AnthropicProvider` makes real `messages.create` calls with tool-use, through
-  a `ModelProvider` interface designed so a second provider is a drop-in.
-- Seven real tools: `read_file`, `write_file`, `edit_file`, `delete_file`,
-  `list_directory`, `search_text`, `run_terminal` — each permissioned
-  (`READ` / `WRITE` / `EXECUTE` / `DESTRUCTIVE`), path-jailed to the workspace
+**Core engine (`packages/core`):**
+- `AnthropicProvider` makes real `messages.create` calls with tool-use,
+  through a `ModelProvider` interface designed so a second provider is a
+  drop-in.
+- Thirteen real tools: `read_file`, `write_file`, `edit_file`, `delete_file`,
+  `list_directory`, `search_text`, `run_terminal`, `git_status`, `git_diff`,
+  `git_log`, `git_branch`, `git_checkout`, `git_commit` — each permissioned
+  (`READ`/`WRITE`/`EXECUTE`/`DESTRUCTIVE`), path-jailed to the workspace
   root, with protected-file patterns (`.env`, SSH keys, credentials, etc.)
-  blocked unless explicitly overridden.
-- `run_terminal` classifies every command as `SAFE` / `MODIFYING` /
-  `DANGEROUS` (regex heuristics — see `src/tools/terminal/classify.ts`) and
-  prompts for human confirmation on anything modifying or dangerous, unless
-  pre-approved for the session.
-- A real agent loop (`src/agent/AgentLoop.ts`): plan → tool call → observe →
-  repeat, with loop protection (stops if the same tool+arguments repeat too
-  many times) and a max-steps ceiling — it fails loudly instead of hanging.
-- A repository index (`src/context/`): walks the workspace respecting
-  `.gitignore`, detects language/framework/package manager from real
-  manifest parsing (Node, Flutter/Dart, Python, PHP/Laravel), finds known
-  test/build/lint commands, entry points, test directories, and read-only
-  git state. `vibecoder run` feeds this to the agent as part of its system
-  prompt automatically; `vibecoder index` prints it standalone with no
-  model call.
-- Six real git tools (`git_status`, `git_diff`, `git_log`, `git_branch`,
-  `git_checkout`, `git_commit`) built on a shell-free argv-array git
-  wrapper — no command-injection surface. `git_checkout` refuses to switch
-  branches over uncommitted changes rather than risking your work.
-- A git-backed checkpoint system (`src/git/checkpoint.ts`, `vibecoder
-  checkpoint create/list/revert`, and `vibecoder run --checkpoint`):
-  snapshots the full working tree + index without touching them, so a bad
-  agent run can be reverted.
-- Real verification (`src/verify/`, `vibecoder verify`, `vibecoder run
-  --verify`): actually runs the project's own detected test/build/lint
-  commands and reports pass/fail by exit code — never by trusting the
-  agent's own claim. `run --verify` runs this after the loop and will
-  exit non-zero with an explicit warning if the agent said "done" but the
-  real commands don't back that up.
-- A CLI you can run today against any real directory on disk.
-- 75 passing tests (`npm test`) covering path-safety, command classification,
-  the edit tool's exact-unique-match semantics, delete confirmation, the
-  registry, the agent loop's control flow (via a scripted fake provider —
-  no network needed to test the loop logic itself), gitignore parsing and
-  the workspace walker, stack/command detection against fixture manifests,
-  git state detection, an end-to-end project-map integration test, the git
-  tools, the checkpoint create/list/revert round trip, and the
-  verification orchestrator against real passing/failing fixture scripts.
+  blocked unless explicitly overridden. `run_terminal` classifies every
+  command as `SAFE`/`MODIFYING`/`DANGEROUS` and prompts for confirmation
+  accordingly; the git tools run through a shell-free argv wrapper with no
+  injection surface, and `git_checkout` refuses to switch branches over
+  uncommitted changes.
+- A real agent loop (`AgentLoop`): plan → tool call → observe → repeat, with
+  loop protection, a max-steps ceiling, and **multi-turn conversation
+  support** (`initialMessages` in, `finalMessages` out) so a conversation
+  can continue across multiple calls instead of resetting each time.
+- A repository index (`context/`): gitignore-aware scanner, real manifest
+  parsing (Node, Flutter/Dart, Python, PHP/Laravel) for language/framework/
+  package manager/commands, entry points, test directories, and read-only
+  git state — fed into the agent's system prompt automatically.
+- A git-backed checkpoint system (`git/checkpoint.ts`): snapshots the full
+  working tree + index without touching them, so a bad run can be reverted.
+- Real verification (`verify/`): actually runs the project's own detected
+  test/build/lint commands and reports pass/fail by exit code — never by
+  trusting the agent's own claim.
+- A CLI (`vibecoder run|index|verify|checkpoint`) you can run today against
+  any real directory on disk.
+- 76 passing tests (`npm run test:core`).
+
+**Web chat UI (`packages/web`):**
+- A Next.js 14 chat page that streams the same agent's tool activity live
+  (newline-delimited JSON over a plain `ReadableStream`, not polling).
+- Multi-turn conversation, backed by the core engine's new
+  `initialMessages`/`finalMessages` support.
+- A real approve/deny flow for destructive actions: the server pauses the
+  agent loop mid-tool-call and waits for the browser to answer, exactly
+  mirroring the CLI's terminal confirmation but over HTTP.
+- 10 passing tests for the framework-agnostic session/confirmation logic
+  (`npm run test:web`); the API routes themselves were verified by real
+  manual smoke testing (see `ARCHITECTURE.md`), not automated tests yet.
+- **⚠️ Local development tool only.** No authentication, no sandboxing
+  beyond what the core engine already does. Do not deploy this to a public
+  URL — see the Security notes section below and `ARCHITECTURE.md`.
 
 ## What is not built (see ARCHITECTURE.md)
 
-Electron/desktop IDE shell, Monaco editor integration, repository indexer,
-context compaction, git tools, image generation, browser automation, visual
-QA, checkpoints/revert, multi-agent orchestration, MCP integration, plugin
-system, packaging/installers. These are documented as pending work, not
-implemented and disguised as working.
+A desktop IDE shell (file explorer/editor/tabs), context compaction, image
+generation, browser automation/visual QA, multi-agent orchestration, MCP
+integration, a plugin system, packaging/installers, and (in the web UI) any
+persistence beyond a single server process, auth, or a file/diff viewer.
+These are documented as pending work, not implemented and disguised as
+working.
 
 ## Setup
 
 ```bash
-npm install
-cp .env.example .env
-# edit .env: set ANTHROPIC_API_KEY and ANTHROPIC_MODEL
+npm install                       # installs both packages (npm workspaces)
+cp packages/core/.env.example packages/core/.env
+# edit packages/core/.env: set ANTHROPIC_API_KEY and ANTHROPIC_MODEL
 # (check Anthropic's current model list — this repo does not hardcode a model id)
-npm run build
+npm run build:core
 ```
 
-## Run it
+## Run the CLI
 
 ```bash
-node dist/src/index.js index --workspace ./some-project
+node packages/core/dist/src/index.js index --workspace ./some-project
 ```
 
-Prints the project map (language, framework, package manager, known
-commands, git state) with no model call — useful on its own to sanity-check
-detection, and it's exactly what gets prepended to the agent's context below.
+Prints the project map with no model call. To actually run the agent:
 
 ```bash
-node dist/src/index.js run --workspace ./some-project "Explain what this project does."
+node packages/core/dist/src/index.js run --workspace ./some-project \
+  "Explain what this project does."
 ```
 
-Or after `npm link` / installing the bin:
+Or after `npm link` inside `packages/core` (installs the `vibecoder` bin):
 
 ```bash
 vibecoder run --workspace ./some-project --max-steps 20 \
   "Find why the login API fails and fix it. Run the tests."
-```
 
-By default every `MODIFYING` or `DANGEROUS` terminal command and every
-`DESTRUCTIVE` file operation prompts you on the terminal before running.
-To pre-approve a permission level for the whole run (use with care):
+# pre-approve a permission level for the whole run (use with care)
+vibecoder run --workspace . --auto-approve EXECUTE "Run the test suite."
 
-```bash
-vibecoder run --workspace . --auto-approve EXECUTE "Run the test suite and report results."
-```
-
-Snapshot the working tree before a risky run, so it can be undone:
-
-```bash
+# snapshot first, so a bad run can be undone
 vibecoder run --workspace . --checkpoint "Refactor the auth module."
-# ...if it goes wrong:
 vibecoder checkpoint list --workspace .
-vibecoder checkpoint revert --workspace . refs/vibecoder/checkpoints/<the-one-you-want>
+vibecoder checkpoint revert --workspace . refs/vibecoder/checkpoints/<ref>
+
+# actually verify the agent's work instead of trusting its final message
+vibecoder run --workspace . --verify "Fix the failing login test."
+vibecoder verify --workspace .   # or standalone, any time
 ```
 
-Actually verify the agent's work instead of trusting its final message:
+## Run the web chat UI
 
 ```bash
-vibecoder run --workspace . --verify "Fix the failing login test."
-# or standalone, any time:
-vibecoder verify --workspace .
+cp packages/web/.env.example packages/web/.env.local
+# edit packages/web/.env.local: set ANTHROPIC_API_KEY and ANTHROPIC_MODEL
+npm run dev     # builds core, then starts Next.js at http://localhost:3000
 ```
+
+Open `http://localhost:3000`, set a workspace path in the top bar (an
+absolute path on the machine running the server), and chat. Visit only from
+`localhost` — see the security note above.
 
 ## Test
 
 ```bash
-npm test
+npm test          # everything: core (76 tests) + web (10 tests)
+npm run test:core
+npm run test:web
 ```
 
-Runs `tsc` then Node's built-in test runner (`node:test`) against the
-compiled output — no test framework dependency needed.
+`test:core` runs `tsc` then Node's built-in test runner against the compiled
+output. `test:web` compiles just the framework-agnostic `lib/` modules the
+same way (Next.js route handlers aren't unit-tested yet — see
+ARCHITECTURE.md).
 
 ## Project layout
 
 ```
-src/
+packages/core/src/
   providers/       ModelProvider interface + AnthropicProvider
   tools/           Tool interface, registry, path safety, fs/terminal/git tools
-  agent/           AgentLoop + run/step/event types
+  agent/           AgentLoop (now multi-turn) + run/step/event types
   context/         Repository index: gitignore-aware walker, stack/command
                    detection, git state, project-map formatting
   git/             Shell-free git wrapper + checkpoint/revert system
   verify/          Real test/build/lint verification (exit-code based) +
                    best-effort summary parsing
   utils/           CLI confirmation prompt, activity logger
-  index.ts         CLI entry point (`run`, `index`, `verify`, `checkpoint` commands)
-test/              node:test suites (75 tests)
+  index.ts         CLI entry point (`run`, `index`, `verify`, `checkpoint`)
+  lib.ts           Library entry point for embedding (used by packages/web)
+packages/core/test/  node:test suites (76 tests)
+
+packages/web/
+  app/             Next.js App Router: chat page + api/chat, api/confirm routes
+  components/      ActivityLog, ConfirmBanner, SettingsBar, Composer
+  lib/             sessionStore (in-memory conversations), confirmRegistry
+                   (async bridge for approve/deny), wire protocol types
+  test/            node:test suites for lib/ (10 tests)
 ```
 
 ## Security notes
 
-- All filesystem tools resolve paths through `resolveSafePath`, which refuses
-  anything that resolves outside the workspace root, and refuses known
-  sensitive filename patterns unless the caller explicitly opts in.
+- All filesystem tools resolve paths through `resolveSafePath`, which
+  refuses anything outside the workspace root and refuses known sensitive
+  filename patterns unless explicitly overridden.
 - `run_terminal` output is passed through `redactSecrets` before being
   returned to the model or logged, to reduce the chance of an API key or
   private key ending up in context.
-- Nothing in this repo stores or transmits credentials on your behalf beyond
-  the API key you provide via environment variable to talk to Anthropic.
+- The git tools run via argv arrays (`spawnSync`), never a shell string —
+  no command-injection surface there, unlike `run_terminal`'s necessarily
+  shell-based execution.
+- Nothing in this repo stores or transmits credentials on your behalf
+  beyond the API key you provide via environment variable to talk to
+  Anthropic.
+- **The web UI has no authentication or per-user isolation.** It trusts
+  whatever workspace path the browser sends and lets the agent run shell
+  commands there. Treat it like you'd treat a local dev server with a
+  debugger attached — fine on `localhost`, not something to put behind a
+  public URL without adding real auth first.

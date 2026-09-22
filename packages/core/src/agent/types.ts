@@ -36,6 +36,8 @@ export interface AgentRun {
   failureReason?: string;
   startedAt: string;
   endedAt?: string;
+  /** Full message history (including tool calls/results) after this run — pass back as `initialMessages` on the next call to continue the conversation. */
+  finalMessages: ModelMessage[];
 }
 
 /** Emitted as the loop progresses, for the activity-log UI (console today, richer UI later). */
@@ -54,6 +56,8 @@ export interface AgentLoopOptions {
   maxRepeatedIdenticalCalls: number;
   /** A pre-computed repository summary (see src/context) to prepend to the system prompt, so the agent doesn't have to rediscover basic project facts via tool calls every run. */
   projectContext?: string;
+  /** Prior conversation history (as returned in a previous AgentRun's finalMessages) to continue a multi-turn conversation instead of starting fresh. */
+  initialMessages?: ModelMessage[];
   onEvent?: (event: AgentEvent) => void;
 }
 
