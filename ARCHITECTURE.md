@@ -257,8 +257,21 @@ project. This repo is the foundation phases only:
   but, same as above, no live call to `generativelanguage.googleapis.com`
   was made from the environment this was built in: it has no outbound
   network access to that host (allowlisted hosts only). The first real
-  network test happens wherever you actually run this. One Gemini-specific
-  quirk worth knowing: unlike Anthropic, Gemini's `functionCall` parts carry
+  network test happens wherever you actually run this. It surfaced one real
+  issue immediately: the model id you set `GOOGLE_MODEL` to can go stale —
+  Google retires Gemini model ids over time, and `GoogleProvider` has no
+  fallback or auto-detection, by design (same reasoning as `AnthropicProvider`:
+  no hardcoded default, since a stale hardcoded one is worse than a loud
+  config error). A retired model returns a 404 whose message names its
+  replacement — that's authoritative; check it before guessing from a docs
+  page, whose code samples use rotating placeholder names (`gemini-4-argon`,
+  `gemini-4-hydrogen`, etc.) that are not meant to be copied literally.
+  Separately, Google's own `generateContent` reference page is now titled
+  "(Legacy)" with a "Migrate to Interactions API" link in its nav (seen as
+  of a Nov 2026 doc snapshot) — the endpoint still works for a valid model
+  id, so this isn't an immediate break, but a future migration to the
+  Interactions API is a real possibility, not implemented here. One other
+  Gemini-specific quirk worth knowing: unlike Anthropic, Gemini's `functionCall` parts carry
   no call id, only a function name — `GoogleProvider` invents a synthetic id
   per call and resolves a `tool_result` back to a function name by scanning
   conversation history, so this is transparent to everything above the
