@@ -270,7 +270,18 @@ project. This repo is the foundation phases only:
   "(Legacy)" with a "Migrate to Interactions API" link in its nav (seen as
   of a Nov 2026 doc snapshot) — the endpoint still works for a valid model
   id, so this isn't an immediate break, but a future migration to the
-  Interactions API is a real possibility, not implemented here. One other
+  Interactions API is a real possibility, not implemented here. Also
+  confirmed live: Gemini returns a 503 ("this model is currently
+  experiencing high demand") under load, and a 429 when rate-limited —
+  both transient, not configuration errors. `GoogleProvider.chat()` retries
+  both automatically (exponential backoff with jitter, 4 retries by
+  default, every value configurable via constructor options and injectable
+  for tests) and only gives up and throws after exhausting retries; any
+  other status (a 404 for a retired model, a 400 for a bad request, etc.)
+  fails immediately with no retry, since retrying a non-transient error
+  just delays a bug report. `AnthropicProvider` has no equivalent retry
+  logic yet — this exists only on the Gemini side, added in response to a
+  real 503 hit during live testing, not pre-emptively. One other
   Gemini-specific quirk worth knowing: unlike Anthropic, Gemini's `functionCall` parts carry
   no call id, only a function name — `GoogleProvider` invents a synthetic id
   per call and resolves a `tool_result` back to a function name by scanning

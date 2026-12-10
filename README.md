@@ -42,7 +42,11 @@ multi-agent orchestration). What's here is real and tested, not a mock.
     environment — its sandbox has no outbound access to
     `generativelanguage.googleapis.com` (allowlisted hosts only). The first
     real network call happens on your machine; see "Run the CLI"/"Run the
-    web chat UI" below.
+    web chat UI" below. That live call surfaced two real, now-handled
+    conditions: a retired `GOOGLE_MODEL` fails fast with a 404 naming its
+    replacement (no silent fallback — fix the env var), and Gemini's
+    transient 429/503 ("high demand") responses are retried automatically
+    with exponential backoff before `GoogleProvider` gives up.
 - Thirteen real tools: `read_file`, `write_file`, `edit_file`, `delete_file`,
   `list_directory`, `search_text`, `run_terminal`, `git_status`, `git_diff`,
   `git_log`, `git_branch`, `git_checkout`, `git_commit` — each permissioned
@@ -68,7 +72,7 @@ multi-agent orchestration). What's here is real and tested, not a mock.
   trusting the agent's own claim.
 - A CLI (`vibecoder run|index|verify|checkpoint`) you can run today against
   any real directory on disk.
-- 95 passing tests (`npm run test:core`).
+- 101 passing tests (`npm run test:core`).
 
 **Web chat UI (`packages/web`), branded "Jami.ai":**
 - A redesigned sidebar + chat layout (brand mark, settings, new-chat in a
@@ -160,7 +164,7 @@ absolute path on the machine running the server), and chat. Visit only from
 ## Test
 
 ```bash
-npm test          # everything: core (95 tests) + web (10 tests)
+npm test          # everything: core (101 tests) + web (10 tests)
 npm run test:core
 npm run test:web
 ```
@@ -185,7 +189,7 @@ packages/core/src/
   utils/           CLI confirmation prompt, activity logger
   index.ts         CLI entry point (`run`, `index`, `verify`, `checkpoint`)
   lib.ts           Library entry point for embedding (used by packages/web)
-packages/core/test/  node:test suites (95 tests)
+packages/core/test/  node:test suites (101 tests)
 
 packages/web/
   app/             Next.js App Router: chat page + api/chat, api/confirm routes
