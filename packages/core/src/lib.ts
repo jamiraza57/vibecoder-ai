@@ -3,7 +3,10 @@
 // as the Next.js web app in packages/web.
 
 export { AnthropicProvider } from "./providers/AnthropicProvider";
+export { GoogleProvider } from "./providers/GoogleProvider";
 export * from "./providers/ModelProvider";
+export { createProviderFromEnv } from "./providers/createProvider";
+export type { ProviderSelection, ProviderEnv } from "./providers/createProvider";
 
 export { buildDefaultRegistry, ToolRegistry } from "./tools";
 export type { Tool, ToolContext, ToolResult, Permission } from "./tools";

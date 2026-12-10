@@ -13,10 +13,13 @@ ModelProvider   ToolRegistry
 (src/providers) (src/tools)
 ```
 
-- **ModelProvider** is the only interface the agent loop talks to. It has one
-  implementation today (`AnthropicProvider`); adding OpenAI/Gemini/local means
-  implementing the same three methods (`chat`, `supportsTools`,
-  `supportsVision`) — the loop and CLI don't change.
+- **ModelProvider** is the only interface the agent loop talks to. It has two
+  implementations today — `AnthropicProvider` and `GoogleProvider` (Gemini) —
+  selected at runtime by `createProviderFromEnv()` (`src/providers/createProvider.ts`)
+  from `MODEL_PROVIDER`/`ANTHROPIC_API_KEY`/`GOOGLE_API_KEY`. Adding a third
+  provider (OpenAI/local) means implementing the same three methods (`chat`,
+  `supportsTools`, `supportsVision`) and adding one branch to that factory —
+  the loop and CLI don't change.
 - **ToolRegistry** holds `Tool` objects (name, JSON schema, permission level,
   `execute()`). The loop asks the registry for Anthropic-shaped tool
   definitions and, for each `tool_use` block the model returns, looks the tool
@@ -55,7 +58,7 @@ project. This repo is the foundation phases only:
 | 6. Verification (dedicated test/build/diagnostics tooling beyond `run_terminal`) | **Done** — structured verify orchestrator with real pass/fail (exit code) + best-effort summary parsing for common test runners |
 | 7. Browser tools, preview, screenshots, visual QA | Not started |
 | 8. Image generation/editing, asset management | Not started |
-| 9. MCP, plugins, multi-agent, local models, model routing | Not started (the provider interface is designed to make this addable) |
+| 9. MCP, plugins, multi-agent, local models, model routing | **Partial** — a second real `ModelProvider` (`GoogleProvider`, Gemini) now exists alongside Anthropic, selected via `MODEL_PROVIDER`/env; MCP, plugins, multi-agent orchestration, and local models are still not started |
 | 10. Production hardening, packaging, installers | Not started |
 
 ### What "Phase 3 done" means concretely
@@ -241,8 +244,25 @@ project. This repo is the foundation phases only:
   the architecture of this repo" context injection.
 - Live end-to-end testing against the real Anthropic API was not performed in
   the environment this repo was built in (no API key available there). The
-  25 automated tests cover every piece of logic that doesn't require a live
-  model call (path safety, command classification, edit semantics, delete
-  confirmation, registry behavior, and the full loop's control flow via a
-  scripted fake provider). Verify the live path with your own key before
-  relying on it: `vibecoder run --workspace <dir> "<simple task>"`.
+  automated test suite (95 tests in packages/core, 10 in packages/web) covers
+  every piece of logic that doesn't require a live model call (path safety,
+  command classification, edit semantics, delete confirmation, registry
+  behavior, and the full loop's control flow via a scripted fake provider).
+  Verify the live path with your own key before relying on it:
+  `vibecoder run --workspace <dir> "<simple task>"`.
+- `GoogleProvider` (Gemini) was built against Google's current
+  `generateContent` REST docs (not the newer, differently-shaped
+  "Interactions API" that some Gemini docs pages now describe) and has 19
+  passing unit tests for request/response translation in both directions —
+  but, same as above, no live call to `generativelanguage.googleapis.com`
+  was made from the environment this was built in: it has no outbound
+  network access to that host (allowlisted hosts only). The first real
+  network test happens wherever you actually run this. One Gemini-specific
+  quirk worth knowing: unlike Anthropic, Gemini's `functionCall` parts carry
+  no call id, only a function name — `GoogleProvider` invents a synthetic id
+  per call and resolves a `tool_result` back to a function name by scanning
+  conversation history, so this is transparent to everything above the
+  `ModelProvider` interface, but if the same tool is called twice in one
+  turn, name-based (not id-based) matching is a theoretically weaker
+  guarantee than Anthropic's id-based matching — not observed to cause a
+  problem in testing, but noted here rather than left silent.

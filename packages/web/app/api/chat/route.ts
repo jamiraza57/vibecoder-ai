@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import * as path from "node:path";
-import { AnthropicProvider, buildDefaultRegistry, AgentLoop, buildProjectMap, formatProjectMap, createCheckpoint, type Permission } from "vibecoder-ai";
+import { createProviderFromEnv, buildDefaultRegistry, AgentLoop, buildProjectMap, formatProjectMap, createCheckpoint, type Permission } from "vibecoder-ai";
 import { getOrCreateSession, updateSessionMessages } from "@/lib/sessionStore";
 import { registerConfirmation } from "@/lib/confirmRegistry";
 import type { ChatRequestBody, ServerEvent } from "@/lib/protocol";
@@ -24,14 +24,13 @@ export async function POST(req: NextRequest) {
     return new Response("sessionId, workspace, and task are required", { status: 400 });
   }
 
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    return new Response("ANTHROPIC_API_KEY is not set on the server.", { status: 500 });
+  let selection;
+  try {
+    selection = createProviderFromEnv(process.env, body.model || undefined);
+  } catch (err) {
+    return new Response((err as Error).message, { status: 500 });
   }
-  const model = body.model || process.env.ANTHROPIC_MODEL;
-  if (!model) {
-    return new Response("No model configured. Set ANTHROPIC_MODEL or pass model in the request.", { status: 500 });
-  }
+  const { provider, model } = selection;
 
   const workspaceRoot = path.resolve(body.workspace);
   const session = getOrCreateSession(body.sessionId, workspaceRoot);
@@ -42,7 +41,6 @@ export async function POST(req: NextRequest) {
       const emit = (event: ServerEvent) => controller.enqueue(ndjson(event));
 
       try {
-        const provider = new AnthropicProvider({ apiKey, model });
         const registry = buildDefaultRegistry();
         const loop = new AgentLoop(provider, registry, workspaceRoot, model);
 

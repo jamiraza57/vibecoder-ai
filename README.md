@@ -22,9 +22,27 @@ multi-agent orchestration). What's here is real and tested, not a mock.
 ## What actually works right now
 
 **Core engine (`packages/core`):**
-- `AnthropicProvider` makes real `messages.create` calls with tool-use,
-  through a `ModelProvider` interface designed so a second provider is a
-  drop-in.
+- Two real `ModelProvider` implementations, selected via `MODEL_PROVIDER`
+  (or inferred automatically when only one provider's API key is set):
+  - `AnthropicProvider` — real `messages.create` calls with tool-use, via
+    `@anthropic-ai/sdk`.
+  - `GoogleProvider` — real Gemini `generateContent` calls with tool-use
+    (`functionDeclarations`/`functionCall`/`functionResponse`), via a direct
+    `fetch` call to `generativelanguage.googleapis.com` (no SDK dependency;
+    the request/response shape was confirmed against Google's current REST
+    docs, not written from memory). Gemini doesn't attach an id to a
+    function call the way Anthropic does, so this provider invents one
+    (`gemini_call_N`) and resolves it back to a function name from
+    conversation history when sending results back — everything above the
+    `ModelProvider` interface (the agent loop, tools, CLI, web UI) is
+    unaware of the difference.
+  - **Known gap:** the translation logic (both directions, all content
+    block types) has 19 passing unit tests with no network involved. A live
+    network call to Gemini has *not* been verified from this build
+    environment — its sandbox has no outbound access to
+    `generativelanguage.googleapis.com` (allowlisted hosts only). The first
+    real network call happens on your machine; see "Run the CLI"/"Run the
+    web chat UI" below.
 - Thirteen real tools: `read_file`, `write_file`, `edit_file`, `delete_file`,
   `list_directory`, `search_text`, `run_terminal`, `git_status`, `git_diff`,
   `git_log`, `git_branch`, `git_checkout`, `git_commit` — each permissioned
@@ -50,7 +68,7 @@ multi-agent orchestration). What's here is real and tested, not a mock.
   trusting the agent's own claim.
 - A CLI (`vibecoder run|index|verify|checkpoint`) you can run today against
   any real directory on disk.
-- 76 passing tests (`npm run test:core`).
+- 95 passing tests (`npm run test:core`).
 
 **Web chat UI (`packages/web`):**
 - A Next.js 14 chat page that streams the same agent's tool activity live
@@ -81,8 +99,11 @@ working.
 ```bash
 npm install                       # installs both packages (npm workspaces)
 cp packages/core/.env.example packages/core/.env
-# edit packages/core/.env: set ANTHROPIC_API_KEY and ANTHROPIC_MODEL
-# (check Anthropic's current model list — this repo does not hardcode a model id)
+# edit packages/core/.env: either
+#   set ANTHROPIC_API_KEY and ANTHROPIC_MODEL, or
+#   set GOOGLE_API_KEY and GOOGLE_MODEL (free tier: https://aistudio.google.com/apikey)
+# set MODEL_PROVIDER only if you set both and want to pick one explicitly
+# (this repo never hardcodes a default model id — check the provider's current model list)
 npm run build:core
 ```
 
@@ -122,7 +143,7 @@ vibecoder verify --workspace .   # or standalone, any time
 
 ```bash
 cp packages/web/.env.example packages/web/.env.local
-# edit packages/web/.env.local: set ANTHROPIC_API_KEY and ANTHROPIC_MODEL
+# edit packages/web/.env.local the same way as packages/core/.env above
 npm run dev     # builds core, then starts Next.js at http://localhost:3000
 ```
 
@@ -133,7 +154,7 @@ absolute path on the machine running the server), and chat. Visit only from
 ## Test
 
 ```bash
-npm test          # everything: core (76 tests) + web (10 tests)
+npm test          # everything: core (95 tests) + web (10 tests)
 npm run test:core
 npm run test:web
 ```
@@ -147,7 +168,7 @@ ARCHITECTURE.md).
 
 ```
 packages/core/src/
-  providers/       ModelProvider interface + AnthropicProvider
+  providers/       ModelProvider interface + AnthropicProvider + GoogleProvider + createProvider (env-based selection)
   tools/           Tool interface, registry, path safety, fs/terminal/git tools
   agent/           AgentLoop (now multi-turn) + run/step/event types
   context/         Repository index: gitignore-aware walker, stack/command
@@ -158,7 +179,7 @@ packages/core/src/
   utils/           CLI confirmation prompt, activity logger
   index.ts         CLI entry point (`run`, `index`, `verify`, `checkpoint`)
   lib.ts           Library entry point for embedding (used by packages/web)
-packages/core/test/  node:test suites (76 tests)
+packages/core/test/  node:test suites (95 tests)
 
 packages/web/
   app/             Next.js App Router: chat page + api/chat, api/confirm routes

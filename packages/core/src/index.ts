@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import "dotenv/config";
 import * as path from "node:path";
-import { AnthropicProvider } from "./providers/AnthropicProvider";
+import { createProviderFromEnv } from "./providers/createProvider";
 import { buildDefaultRegistry, Permission } from "./tools";
 import { AgentLoop } from "./agent/AgentLoop";
 import { logAgentEvent } from "./utils/activityLogger";
@@ -29,7 +29,9 @@ Commands:
 
 Options:
   --workspace <path>       Directory the agent may read/write/run commands in. Required.
-  --model <id>             Anthropic model id. Defaults to $ANTHROPIC_MODEL.
+  --provider <name>        Model provider: "anthropic" or "google". Defaults to $MODEL_PROVIDER,
+                            or is inferred when only one provider's API key is set.
+  --model <id>             Model id. Defaults to $ANTHROPIC_MODEL or $GOOGLE_MODEL depending on provider.
   --max-steps <n>          Max agent loop iterations. Default 50.
   --auto-approve <levels>  Comma-separated permission levels to skip confirmation for
                             (READ,WRITE,EXECUTE,NETWORK,DESTRUCTIVE). Default: none — everything
@@ -38,8 +40,11 @@ Options:
   --verify                 After the agent finishes, actually run the project's detected test/build/lint commands and report real pass/fail, instead of trusting the agent's own claim.
 
 Environment:
-  ANTHROPIC_API_KEY   required
-  ANTHROPIC_MODEL     required unless --model is passed
+  MODEL_PROVIDER      "anthropic" or "google" — only needed if both providers' keys are set
+  ANTHROPIC_API_KEY   required for the anthropic provider
+  ANTHROPIC_MODEL     required for the anthropic provider unless --model is passed
+  GOOGLE_API_KEY      required for the google provider
+  GOOGLE_MODEL        required for the google provider unless --model is passed
 
 Example:
   vibecoder run --workspace ./my-app "Find why the login API fails and fix it. Run the tests."
@@ -49,7 +54,8 @@ Example:
 function parseArgs(argv: string[]) {
   const args = {
     workspace: "",
-    model: process.env.ANTHROPIC_MODEL ?? "",
+    model: "",
+    provider: "",
     maxSteps: 50,
     autoApprove: new Set<Permission>(),
     task: "",
@@ -61,6 +67,7 @@ function parseArgs(argv: string[]) {
     const a = argv[i];
     if (a === "--workspace") args.workspace = argv[++i];
     else if (a === "--model") args.model = argv[++i];
+    else if (a === "--provider") args.provider = argv[++i];
     else if (a === "--max-steps") args.maxSteps = parseInt(argv[++i], 10);
     else if (a === "--checkpoint") args.checkpoint = true;
     else if (a === "--verify") args.verify = true;
@@ -114,23 +121,24 @@ async function runAgentCommand(rest: string[]): Promise<void> {
     process.exit(1);
   }
 
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    console.error("Error: ANTHROPIC_API_KEY is not set.");
-    process.exit(1);
-  }
-  if (!args.model) {
-    console.error("Error: no model id given. Set ANTHROPIC_MODEL or pass --model <id>.");
+  let selection;
+  try {
+    const env = { ...process.env };
+    if (args.provider) env.MODEL_PROVIDER = args.provider;
+    selection = createProviderFromEnv(env, args.model || undefined);
+  } catch (err) {
+    console.error(`Error: ${err instanceof Error ? err.message : String(err)}`);
     process.exit(1);
   }
 
   const workspaceRoot = path.resolve(args.workspace);
-  const provider = new AnthropicProvider({ apiKey, model: args.model });
+  const { provider, model } = selection;
   const registry = buildDefaultRegistry();
-  const loop = new AgentLoop(provider, registry, workspaceRoot, args.model);
+  const loop = new AgentLoop(provider, registry, workspaceRoot, model);
 
   console.log(`Workspace: ${workspaceRoot}`);
-  console.log(`Model:     ${args.model}`);
+  console.log(`Provider:  ${selection.providerName}`);
+  console.log(`Model:     ${model}`);
   console.log(`Task:      ${args.task}\n`);
 
   console.log("Indexing workspace…");
