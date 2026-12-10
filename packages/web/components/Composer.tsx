@@ -19,23 +19,40 @@ export function Composer({ onSend, disabled }: { onSend: (text: string) => void;
     }
   };
 
+  const canSend = !disabled && value.trim().length > 0;
+
   return (
-    <div className="flex items-end gap-2 border-t border-surface-border bg-surface-raised p-3">
+    <div className="glow-ring flex items-end gap-2 rounded-2xl border border-ink-border bg-ink-raised p-2 pl-4 shadow-xl shadow-black/20 transition-shadow">
       <textarea
         value={value}
         onChange={(e) => setValue(e.target.value)}
         onKeyDown={handleKeyDown}
         disabled={disabled}
-        placeholder={disabled ? "Waiting for the agent to finish…" : "Describe what you want the agent to do. Enter to send, Shift+Enter for a new line."}
-        rows={2}
-        className="max-h-40 flex-1 resize-none rounded-lg border border-surface-border bg-surface px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-cyan-500 disabled:opacity-60"
+        placeholder={disabled ? "Jami is working…" : "Message Jami.ai…"}
+        rows={1}
+        className="max-h-40 min-h-[2.25rem] flex-1 resize-none self-center overflow-hidden bg-transparent py-1.5 text-sm text-zinc-100 placeholder:text-zinc-600 placeholder:truncate outline-none disabled:opacity-60"
       />
       <button
         onClick={submit}
-        disabled={disabled || !value.trim()}
-        className="h-10 rounded-lg bg-cyan-600 px-4 text-sm font-medium text-white hover:bg-cyan-500 disabled:opacity-40"
+        disabled={!canSend}
+        aria-label="Send message"
+        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all active:scale-90 ${
+          canSend
+            ? "animate-gradient-x bg-aurora bg-200% text-white shadow-md shadow-accent-fuchsia/30"
+            : "bg-ink-elevated text-zinc-600"
+        }`}
       >
-        Send
+        {disabled ? (
+          <span className="flex gap-0.5">
+            <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-current [animation-delay:-0.2s]" />
+            <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-current [animation-delay:-0.1s]" />
+            <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-current" />
+          </span>
+        ) : (
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 19V5M5 12l7-7 7 7" />
+          </svg>
+        )}
       </button>
     </div>
   );

@@ -11,57 +11,61 @@ const APPROVE_LEVELS = ["WRITE", "EXECUTE", "DESTRUCTIVE"] as const;
 
 export function SettingsBar({ settings, onChange, disabled }: { settings: Settings; onChange: (s: Settings) => void; disabled: boolean }) {
   return (
-    <div className="flex flex-wrap items-center gap-3 border-b border-surface-border bg-surface-raised px-4 py-2.5 text-sm">
-      <label className="flex flex-1 min-w-[240px] items-center gap-2">
-        <span className="whitespace-nowrap text-zinc-400">Workspace</span>
+    <div className="flex flex-col gap-3 text-sm">
+      <label className="flex flex-col gap-1.5">
+        <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Workspace</span>
         <input
           disabled={disabled}
           value={settings.workspace}
           onChange={(e) => onChange({ ...settings, workspace: e.target.value })}
           placeholder="/absolute/path/to/project"
-          className="mono w-full rounded-md border border-surface-border bg-surface px-2 py-1 text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+          className="mono glow-ring w-full rounded-lg border border-ink-border bg-ink px-2.5 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none transition-shadow"
         />
       </label>
 
-      <label className="flex items-center gap-2">
-        <span className="whitespace-nowrap text-zinc-400">Model</span>
+      <label className="flex flex-col gap-1.5">
+        <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Model override</span>
         <input
           disabled={disabled}
           value={settings.model}
           onChange={(e) => onChange({ ...settings, model: e.target.value })}
           placeholder="server default"
-          className="mono w-40 rounded-md border border-surface-border bg-surface px-2 py-1 text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+          className="mono glow-ring w-full rounded-lg border border-ink-border bg-ink px-2.5 py-1.5 text-xs text-zinc-200 placeholder:text-zinc-600 outline-none transition-shadow"
         />
       </label>
 
-      <label className="flex items-center gap-1.5 whitespace-nowrap text-zinc-400">
+      <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
         <input
           type="checkbox"
           disabled={disabled}
           checked={settings.checkpoint}
           onChange={(e) => onChange({ ...settings, checkpoint: e.target.checked })}
+          className="h-3.5 w-3.5 rounded border-ink-border bg-ink text-accent-violet accent-accent-violet"
         />
         Checkpoint before each run
       </label>
 
-      <div className="flex items-center gap-2 whitespace-nowrap text-zinc-400">
-        <span>Auto-approve:</span>
-        {APPROVE_LEVELS.map((level) => (
-          <label key={level} className="flex items-center gap-1">
-            <input
-              type="checkbox"
-              disabled={disabled}
-              checked={settings.autoApprove.includes(level)}
-              onChange={(e) => {
-                const next = e.target.checked
-                  ? [...settings.autoApprove, level]
-                  : settings.autoApprove.filter((l) => l !== level);
-                onChange({ ...settings, autoApprove: next });
-              }}
-            />
-            <span className={level === "DESTRUCTIVE" ? "text-red-400" : ""}>{level}</span>
-          </label>
-        ))}
+      <div className="flex flex-col gap-1.5">
+        <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Auto-approve</span>
+        <div className="flex flex-wrap gap-x-3 gap-y-1.5">
+          {APPROVE_LEVELS.map((level) => (
+            <label key={level} className="flex cursor-pointer items-center gap-1.5 text-xs text-zinc-400">
+              <input
+                type="checkbox"
+                disabled={disabled}
+                checked={settings.autoApprove.includes(level)}
+                onChange={(e) => {
+                  const next = e.target.checked
+                    ? [...settings.autoApprove, level]
+                    : settings.autoApprove.filter((l) => l !== level);
+                  onChange({ ...settings, autoApprove: next });
+                }}
+                className="h-3.5 w-3.5 rounded border-ink-border bg-ink accent-accent-fuchsia"
+              />
+              <span className={level === "DESTRUCTIVE" ? "font-medium text-rose-400" : ""}>{level}</span>
+            </label>
+          ))}
+        </div>
       </div>
     </div>
   );

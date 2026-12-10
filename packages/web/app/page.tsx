@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SettingsBar, type Settings } from "@/components/SettingsBar";
+import type { Settings } from "@/components/SettingsBar";
+import { Sidebar } from "@/components/Sidebar";
 import { Composer } from "@/components/Composer";
 import { ActivityLog } from "@/components/ActivityLog";
 import { ConfirmBanner } from "@/components/ConfirmBanner";
@@ -36,6 +37,7 @@ export default function Page() {
   const [sessionId, setSessionId] = useState("");
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [busy, setBusy] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -60,7 +62,7 @@ export default function Page() {
 
   async function handleSend(task: string) {
     if (!settings.workspace.trim()) {
-      alert("Set a workspace path first (top bar) — it's the directory the agent will read/write/run commands in.");
+      alert("Set a workspace path first (sidebar) — it's the directory the agent will read/write/run commands in.");
       return;
     }
 
@@ -162,72 +164,100 @@ export default function Page() {
     window.localStorage.setItem(SESSION_KEY, id);
     setSessionId(id);
     setTurns([]);
+    setSidebarOpen(false);
   }
 
   return (
-    <div className="flex h-screen flex-col">
-      <div className="flex items-center justify-between border-b border-surface-border bg-surface-raised px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="text-lg font-semibold">VibeCoder AI</span>
-          <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-xs text-amber-300">local dev tool — don&apos;t expose publicly</span>
+    <div className="flex h-screen bg-ink">
+      <Sidebar
+        settings={settings}
+        onChange={setSettings}
+        disabled={busy}
+        onNewChat={newChat}
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+      />
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Mobile top bar */}
+        <div className="flex items-center gap-3 border-b border-ink-border bg-ink-raised px-3 py-2.5 md:hidden">
+          <button
+            onClick={() => setSidebarOpen(true)}
+            aria-label="Open sidebar"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-zinc-400 hover:bg-ink-elevated"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+          <span className="text-gradient text-base font-semibold">Jami.ai</span>
         </div>
-        <button onClick={newChat} className="rounded-md border border-surface-border px-3 py-1 text-sm text-zinc-300 hover:bg-surface">
-          New chat
-        </button>
-      </div>
 
-      <SettingsBar settings={settings} onChange={setSettings} disabled={busy} />
+        <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-6">
+          <div className="mx-auto flex max-w-3xl flex-col gap-5">
+            {turns.length === 0 && (
+              <div className="relative mt-[12vh] flex flex-col items-center text-center">
+                <div className="aurora-blob -z-10 h-56 w-56 bg-accent-violet animate-blob" />
+                <div className="aurora-blob -z-10 left-1/2 h-40 w-40 -translate-x-[60%] bg-accent-cyan animate-blob [animation-delay:2s]" />
+                <h1 className="text-gradient animate-gradient-x bg-200% text-3xl font-semibold">Hey, I&apos;m Jami</h1>
+                <p className="mt-3 max-w-sm text-sm text-zinc-500">
+                  Set a workspace in the sidebar, then describe a task — e.g. &ldquo;Find why the login API fails and fix it. Run the tests.&rdquo;
+                </p>
+              </div>
+            )}
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
-        <div className="mx-auto flex max-w-3xl flex-col gap-4">
-          {turns.length === 0 && (
-            <div className="mt-16 text-center text-zinc-500">
-              Set a workspace above, then describe a task — e.g. &quot;Find why the login API fails and fix it. Run the tests.&quot;
-            </div>
-          )}
-
-          {turns.map((turn) => (
-            <div key={turn.id} className="flex flex-col gap-2">
-              <div className="ml-auto max-w-[80%] rounded-2xl bg-cyan-600 px-4 py-2 text-sm text-white">{turn.userText}</div>
-
-              <ActivityLog events={turn.events} />
-
-              {turn.pendingConfirm && (
-                <ConfirmBanner
-                  message={turn.pendingConfirm.message}
-                  busy={false}
-                  onAnswer={(approved) => handleConfirmAnswer(turn.id, turn.pendingConfirm!.confirmId, approved)}
-                />
-              )}
-
-              {turn.finalText && (
-                <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl bg-surface-raised px-4 py-2.5 text-sm text-zinc-100">
-                  {turn.finalText}
+            {turns.map((turn) => (
+              <div key={turn.id} className="flex animate-fade-in-up flex-col gap-2.5">
+                <div className="ml-auto max-w-[80%] rounded-2xl bg-aurora px-4 py-2.5 text-sm font-medium text-white shadow-md shadow-accent-violet/20">
+                  {turn.userText}
                 </div>
-              )}
 
-              {turn.state === "FAILED" && (
-                <div className="max-w-[85%] rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">
-                  Run failed: {turn.failureReason}
-                </div>
-              )}
+                <ActivityLog events={turn.events} />
 
-              {turn.error && (
-                <div className="max-w-[85%] rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-300">
-                  Error: {turn.error}
-                </div>
-              )}
+                {turn.pendingConfirm && (
+                  <ConfirmBanner
+                    message={turn.pendingConfirm.message}
+                    busy={false}
+                    onAnswer={(approved) => handleConfirmAnswer(turn.id, turn.pendingConfirm!.confirmId, approved)}
+                  />
+                )}
 
-              {turn.streaming && !turn.pendingConfirm && (
-                <div className="text-xs text-zinc-500">working…</div>
-              )}
-            </div>
-          ))}
+                {turn.finalText && (
+                  <div className="max-w-[85%] animate-fade-in-up whitespace-pre-wrap rounded-2xl border border-ink-border bg-ink-raised px-4 py-3 text-sm leading-relaxed text-zinc-100">
+                    {turn.finalText}
+                  </div>
+                )}
+
+                {turn.state === "FAILED" && (
+                  <div className="max-w-[85%] rounded-xl border border-rose-500/30 bg-rose-500/[0.08] px-3.5 py-2.5 text-sm text-rose-300">
+                    Run failed: {turn.failureReason}
+                  </div>
+                )}
+
+                {turn.error && (
+                  <div className="max-w-[85%] rounded-xl border border-rose-500/30 bg-rose-500/[0.08] px-3.5 py-2.5 text-sm text-rose-300">
+                    Error: {turn.error}
+                  </div>
+                )}
+
+                {turn.streaming && !turn.pendingConfirm && (
+                  <div className="flex items-center gap-2 pl-1 text-xs text-zinc-500">
+                    <span className="flex gap-1">
+                      <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-accent-fuchsia [animation-delay:-0.2s]" />
+                      <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-accent-fuchsia [animation-delay:-0.1s]" />
+                      <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-accent-fuchsia" />
+                    </span>
+                    Jami is working…
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
 
-      <div className="mx-auto w-full max-w-3xl">
-        <Composer onSend={handleSend} disabled={busy} />
+        <div className="mx-auto w-full max-w-3xl px-4 pb-4">
+          <Composer onSend={handleSend} disabled={busy} />
+        </div>
       </div>
     </div>
   );

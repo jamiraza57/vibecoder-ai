@@ -11,12 +11,25 @@ body {
   height: 100%;
 }
 
+body {
+  background-color: #0a0812;
+}
+
+::selection {
+  background-color: rgba(139, 92, 246, 0.35);
+  color: #fff;
+}
+
 ::-webkit-scrollbar {
   width: 10px;
+  height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background-color: #2a2e3a;
+  background-color: #2a2340;
   border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: #3a3156;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -24,4 +37,40 @@ body {
 
 .mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+/* Gradient text for the brand mark and other accent headings. */
+.text-gradient {
+  background-image: linear-gradient(135deg, #a78bfa 0%, #f472b6 50%, #67e8f9 100%);
+  background-size: 200% 200%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Soft animated aurora glow used behind the empty-state greeting and the brand mark. */
+.aurora-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(60px);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+/* A focus ring that renders as a soft gradient halo instead of a flat outline. */
+.glow-ring:focus-within {
+  box-shadow:
+    0 0 0 1px rgba(139, 92, 246, 0.55),
+    0 0 24px rgba(139, 92, 246, 0.25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

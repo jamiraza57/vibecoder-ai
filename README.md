@@ -70,7 +70,13 @@ multi-agent orchestration). What's here is real and tested, not a mock.
   any real directory on disk.
 - 95 passing tests (`npm run test:core`).
 
-**Web chat UI (`packages/web`):**
+**Web chat UI (`packages/web`), branded "Jami.ai":**
+- A redesigned sidebar + chat layout (brand mark, settings, new-chat in a
+  collapsible sidebar; a centered message column; a pill-shaped composer),
+  a distinct violet/fuchsia/cyan "aurora" gradient theme, and small CSS
+  animations (message entrance, a pulsing "thinking" indicator, an
+  animated gradient on the brand mark and send button) — presentation
+  layer only, no change to how the agent/tools/API routes work.
 - A Next.js 14 chat page that streams the same agent's tool activity live
   (newline-delimited JSON over a plain `ReadableStream`, not polling).
 - Multi-turn conversation, backed by the core engine's new
