@@ -161,3 +161,78 @@ test("fromGeminiResponse handles an empty/missing candidate gracefully", () => {
   assert.equal(response.stopReason, "unknown");
   assert.equal(response.usage, undefined);
 });
+
+test("fromGeminiResponse keeps thoughtSignature on a functionCall part (camelCase)", () => {
+  const response = fromGeminiResponse({
+    candidates: [
+      {
+        content: {
+          parts: [{ functionCall: { name: "read_file", args: { path: "a.txt" } }, thoughtSignature: "SIG_A" }],
+        },
+      },
+    ],
+  });
+  const block = response.content[0];
+  assert.equal(block.type, "tool_use");
+  if (block.type === "tool_use") assert.equal(block.thoughtSignature, "SIG_A");
+});
+
+test("fromGeminiResponse also accepts the snake_case spelling thought_signature", () => {
+  const response = fromGeminiResponse({
+    candidates: [{ content: { parts: [{ text: "done", thought_signature: "SIG_T" }] } }],
+  });
+  const block = response.content[0];
+  assert.equal(block.type, "text");
+  if (block.type === "text") assert.equal(block.thoughtSignature, "SIG_T");
+});
+
+test("fromGeminiResponse does not add a thoughtSignature key when the API sent none", () => {
+  const response = fromGeminiResponse({
+    candidates: [{ content: { parts: [{ text: "plain" }] } }],
+  });
+  assert.deepEqual(response.content, [{ type: "text", text: "plain" }]);
+});
+
+test("toGeminiContents writes thoughtSignature back unchanged on the same functionCall part", () => {
+  const messages: ModelMessage[] = [
+    {
+      role: "assistant",
+      content: [
+        { type: "tool_use", id: "c1", name: "read_file", input: { path: "a.txt" }, thoughtSignature: "SIG_A" },
+        { type: "tool_use", id: "c2", name: "read_file", input: { path: "b.txt" } },
+      ],
+    },
+  ];
+  const [msg] = toGeminiContents(messages);
+  // Only the first parallel call carries a signature; the second must not get one invented.
+  assert.deepEqual(msg.parts, [
+    { functionCall: { name: "read_file", args: { path: "a.txt" } }, thoughtSignature: "SIG_A" },
+    { functionCall: { name: "read_file", args: { path: "b.txt" } } },
+  ]);
+});
+
+test("full round trip: signature from a Gemini response survives into the next request's history", () => {
+  _resetCallIdCounterForTests();
+  const modelTurn = fromGeminiResponse({
+    candidates: [
+      {
+        content: {
+          parts: [{ functionCall: { name: "read_file", args: { path: "hello.txt" } }, thoughtSignature: "SIG_ROUND" }],
+        },
+      },
+    ],
+  });
+  const toolUse = modelTurn.content[0];
+  assert.equal(toolUse.type, "tool_use");
+  const id = toolUse.type === "tool_use" ? toolUse.id : "";
+
+  const history: ModelMessage[] = [
+    { role: "user", content: "Read hello.txt" },
+    { role: "assistant", content: modelTurn.content },
+    { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "hi" }] },
+  ];
+  const contents = toGeminiContents(history);
+  assert.equal(contents[1].role, "model");
+  assert.equal(contents[1].parts[0].thoughtSignature, "SIG_ROUND");
+  assert.deepEqual(contents[2].parts[0].functionResponse, { name: "read_file", response: { output: "hi" } });
+});

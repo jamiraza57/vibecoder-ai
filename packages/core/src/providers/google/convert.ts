@@ -22,6 +22,15 @@ export interface GeminiPart {
   text?: string;
   functionCall?: { name: string; args?: Record<string, unknown> };
   functionResponse?: { name: string; response: Record<string, unknown> };
+  /**
+   * Thinking models attach this to a functionCall part (only the first of a
+   * parallel batch) and sometimes to the final text part. It must be returned
+   * unchanged in the same part, or Gemini answers 400 ("Function call ... is
+   * missing a thought_signature"). Google's docs show both camelCase and
+   * snake_case spellings, so reading accepts either; we always write camelCase.
+   */
+  thoughtSignature?: string;
+  thought_signature?: string;
 }
 
 export interface GeminiContent {
@@ -90,10 +99,14 @@ export function toGeminiContents(messages: ModelMessage[]): GeminiContent[] {
 
     const parts: GeminiPart[] = message.content.map((block): GeminiPart => {
       if (block.type === "text") {
-        return { text: block.text };
+        return block.thoughtSignature
+          ? { text: block.text, thoughtSignature: block.thoughtSignature }
+          : { text: block.text };
       }
       if (block.type === "tool_use") {
-        return { functionCall: { name: block.name, args: block.input } };
+        const part: GeminiPart = { functionCall: { name: block.name, args: block.input } };
+        if (block.thoughtSignature) part.thoughtSignature = block.thoughtSignature;
+        return part;
       }
       // tool_result
       const name = idToName.get(block.tool_use_id) ?? "unknown_function";
@@ -127,15 +140,20 @@ export function fromGeminiResponse(raw: GeminiGenerateContentResponse): ModelRes
   const parts = candidate?.content?.parts ?? [];
 
   const content: ContentBlock[] = parts.map((part): ContentBlock => {
+    const signature = part.thoughtSignature ?? part.thought_signature;
     if (part.functionCall) {
-      return {
+      const block: ContentBlock = {
         type: "tool_use",
         id: nextSyntheticId(),
         name: part.functionCall.name,
         input: part.functionCall.args ?? {},
       };
+      if (signature) block.thoughtSignature = signature;
+      return block;
     }
-    return { type: "text", text: part.text ?? "" };
+    const block: ContentBlock = { type: "text", text: part.text ?? "" };
+    if (signature) block.thoughtSignature = signature;
+    return block;
   });
 
   const hasToolUse = content.some((block) => block.type === "tool_use");

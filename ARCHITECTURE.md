@@ -281,7 +281,17 @@ project. This repo is the foundation phases only:
   fails immediately with no retry, since retrying a non-transient error
   just delays a bug report. `AnthropicProvider` has no equivalent retry
   logic yet — this exists only on the Gemini side, added in response to a
-  real 503 hit during live testing, not pre-emptively. One other
+  real 503 hit during live testing, not pre-emptively. Live testing
+  with `gemini-3.5-flash` (a thinking model) also surfaced a real bug in this
+  provider: thinking models attach an opaque `thoughtSignature` to a
+  `functionCall` part, and Gemini answers 400 ("Function call ... is missing a
+  thought_signature") if the next request's history doesn't return it
+  unchanged in the same part. It is now captured in `fromGeminiResponse`,
+  carried as an optional `thoughtSignature` field on the shared `TextBlock`/
+  `ToolUseBlock` types (ignored by Anthropic), and written back by
+  `toGeminiContents`. Only the first of a parallel batch carries one, and
+  none is ever invented. Covered by unit tests, including a full round trip.
+  One other
   Gemini-specific quirk worth knowing: unlike Anthropic, Gemini's `functionCall` parts carry
   no call id, only a function name — `GoogleProvider` invents a synthetic id
   per call and resolves a `tool_result` back to a function name by scanning

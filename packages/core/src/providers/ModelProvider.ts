@@ -3,6 +3,12 @@ export type Role = "user" | "assistant";
 export interface TextBlock {
   type: "text";
   text: string;
+  /**
+   * Opaque provider-specific token (Gemini "thought signature") that must be
+   * echoed back unchanged when this block is sent again as history. Ignored
+   * by providers that don't use it.
+   */
+  thoughtSignature?: string;
 }
 
 export interface ToolUseBlock {
@@ -10,6 +16,13 @@ export interface ToolUseBlock {
   id: string;
   name: string;
   input: Record<string, unknown>;
+  /**
+   * Opaque provider-specific token (Gemini "thought signature") attached by
+   * thinking models to a function call. Gemini rejects the next request with
+   * a 400 if it is not returned unchanged in the same part, so it must
+   * survive a round trip through the agent loop's message history.
+   */
+  thoughtSignature?: string;
 }
 
 export interface ToolResultBlock {
