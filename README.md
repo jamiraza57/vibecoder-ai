@@ -36,17 +36,18 @@ multi-agent orchestration). What's here is real and tested, not a mock.
     conversation history when sending results back — everything above the
     `ModelProvider` interface (the agent loop, tools, CLI, web UI) is
     unaware of the difference.
-  - **Known gap:** the translation logic (both directions, all content
-    block types) has 19 passing unit tests with no network involved. A live
-    network call to Gemini has *not* been verified from this build
-    environment — its sandbox has no outbound access to
-    `generativelanguage.googleapis.com` (allowlisted hosts only). The first
-    real network call happens on your machine; see "Run the CLI"/"Run the
-    web chat UI" below. That live call surfaced two real, now-handled
-    conditions: a retired `GOOGLE_MODEL` fails fast with a 404 naming its
-    replacement (no silent fallback — fix the env var), and Gemini's
-    transient 429/503 ("high demand") responses are retried automatically
-    with exponential backoff before `GoogleProvider` gives up.
+  - **Live verification:** the translation logic has unit tests with no
+    network involved, and the full agent loop has also been run once against
+    the real Gemini API (`gemini-3.5-flash`) on a small task (read a file,
+    write an uppercased copy): 5 tool-call round trips, `COMPLETED`, correct
+    file on disk. That is one small run, not broad coverage — larger tasks,
+    parallel tool calls and other models are untested. The build sandbox
+    itself has no outbound access to Google's API, so live runs happen on
+    your machine. Running it surfaced three real issues, all now handled: a
+    retired `GOOGLE_MODEL` fails fast with a 404 naming its replacement (no
+    silent fallback — fix the env var); transient 429/503 ("high demand")
+    are retried with exponential backoff; and thinking models' opaque
+    `thoughtSignature` is round-tripped (without it Gemini answers 400).
 - Thirteen real tools: `read_file`, `write_file`, `edit_file`, `delete_file`,
   `list_directory`, `search_text`, `run_terminal`, `git_status`, `git_diff`,
   `git_log`, `git_branch`, `git_checkout`, `git_commit` — each permissioned
